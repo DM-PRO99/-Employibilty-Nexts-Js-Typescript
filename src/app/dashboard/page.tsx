@@ -1,29 +1,34 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { getCharacters } from '@/services/api';
+import { ApiServiceError } from '@/services/api';
+import type { Character, CharacterStatus } from '@/types/api';
+import CharacterCard from '@/components/CharacterCard';
+import DashboardHeader from '@/components/DashboardHeader';
+import FiltersPanel from '@/components/FiltersPanel';
+import StatsCard from '@/components/StatsCard';
+import LoadingState from '@/components/LoadingState';
 
-interface Character {
-  id: number;
-  name: string;
-  status: string;
-  species: string;
-  image: string;
-}
-
-interface ApiResponse {
-  results: Character[];
+interface CharacterStats {
+  total: number;
+  alive: number;
+  dead: number;
+  unknown: number;
 }
 
 export default function DashboardPage() {
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [filteredCharacters, setFilteredCharacters] = useState<Character[]>([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [loading, setLoading] = useState<boolean>(false);
+  const [statusFilter, setStatusFilter] = useState<CharacterStatus | 'all'>('all');
+  const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-
-  
-  const [stats, setStats] = useState<any>({});
+  const [stats, setStats] = useState<CharacterStats>({
+    total: 0,
+    alive: 0,
+    dead: 0,
+    unknown: 0,
+  });
 
   useEffect(() => {
     fetchCharacters();
@@ -32,23 +37,26 @@ export default function DashboardPage() {
   const fetchCharacters = async () => {
     try {
       setLoading(true);
-      const response = await fetch('https://rickandmortyapi.com/api/character');
-      const data: ApiResponse = await response.json();
-
-      setCharacters(data.results);
-      setFilteredCharacters(data.results);
-      calculateStats(data.results);
-    } catch (err: any) {
-      setError(err.message || 'Error inesperado');
+      setError(null);
+      const response = await getCharacters();
+      setCharacters(response.results);
+      calculateStats(response.results);
+    } catch (err) {
+      const errorMessage =
+        err instanceof ApiServiceError
+          ? err.message
+          : 'Error inesperado al cargar los personajes';
+      setError(errorMessage);
+      console.error('Error fetching characters:', err);
     } finally {
       setLoading(false);
     }
   };
 
   const calculateStats = (list: Character[]) => {
-    const alive = list.filter(c => c.status === 'Alive').length;
-    const dead = list.filter(c => c.status === 'Dead').length;
-    const unknown = list.filter(c => c.status === 'unknown').length;
+    const alive = list.filter((c) => c.status === 'Alive').length;
+    const dead = list.filter((c) => c.status === 'Dead').length;
+    const unknown = list.filter((c) => c.status === 'unknown').length;
 
     setStats({
       total: list.length,
@@ -58,149 +66,159 @@ export default function DashboardPage() {
     });
   };
 
-  useEffect(() => {
-    let temp = [...characters];
+  const filteredCharacters = useMemo(() => {
+    let filtered = [...characters];
 
-    if (search) {
-      temp = temp.filter(c =>
+    if (search.trim()) {
+      filtered = filtered.filter((c) =>
         c.name.toLowerCase().includes(search.toLowerCase())
       );
     }
 
     if (statusFilter !== 'all') {
-      temp = temp.filter(c => c.status === statusFilter);
+      filtered = filtered.filter((c) => c.status === statusFilter);
     }
 
-    setFilteredCharacters(temp);
+    return filtered;
   }, [search, statusFilter, characters]);
 
-  
   const totalCharacters = useMemo(() => {
     return filteredCharacters.length;
   }, [filteredCharacters]);
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen">
-        <span className="spinner-border text-primary"></span>
+      <div
+        style={{
+          maxWidth: '1400px',
+          margin: '0 auto',
+          padding: '40px 24px',
+        }}
+      >
+        <LoadingState />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="alert alert-danger m-4">
-        <strong>Error:</strong> {error}
+      <div
+        style={{
+          maxWidth: '1400px',
+          margin: '0 auto',
+          padding: '40px 24px',
+        }}
+      >
+        <div
+          style={{
+            padding: '24px',
+            backgroundColor: '#fee2e2',
+            border: '2px solid #fca5a5',
+            borderRadius: '16px',
+            color: '#991b1b',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+          }}
+        >
+          <strong style={{ fontSize: '1.125rem' }}>Error:</strong>{' '}
+          <span style={{ fontSize: '1rem' }}>{error}</span>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="container-fluid p-4">
-      <h1 className="mb-4 text-2xl font-bold">Dashboard de Personajes</h1>
+    <div
+      style={{
+        maxWidth: '1400px',
+        margin: '0 auto',
+        padding: '40px 24px',
+      }}
+    >
+      <DashboardHeader
+        title="Dashboard de Personajes"
+        subtitle="Explora los personajes de Rick and Morty"
+      />
 
       {/* Estadísticas */}
-      <div className="row mb-4">
-        <div className="col-md-3">
-          <div className="card text-center p-3 shadow-sm">
-            <h6>Total</h6>
-            <p className="fw-bold">{stats.total}</p>
-          </div>
-        </div>
-        <div className="col-md-3">
-          <div className="card text-center p-3 shadow-sm">
-            <h6>Alive</h6>
-            <p className="fw-bold text-success">{stats.alive}</p>
-          </div>
-        </div>
-        <div className="col-md-3">
-          <div className="card text-center p-3 shadow-sm">
-            <h6>Dead</h6>
-            <p className="fw-bold text-danger">{stats.dead}</p>
-          </div>
-        </div>
-        <div className="col-md-3">
-          <div className="card text-center p-3 shadow-sm">
-            <h6>Unknown</h6>
-            <p className="fw-bold text-warning">{stats.unknown}</p>
-          </div>
-        </div>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gap: '20px',
+          marginBottom: '40px',
+        }}
+      >
+        <StatsCard title="Total" value={stats.total} variant="default" />
+        <StatsCard title="Alive" value={stats.alive} variant="success" />
+        <StatsCard title="Dead" value={stats.dead} variant="danger" />
+        <StatsCard title="Unknown" value={stats.unknown} variant="warning" />
       </div>
 
       {/* Filtros */}
       <div
-        className="mb-4 p-3 rounded"
-        style={{ backgroundColor: '#f8f9fa' }} 
+        style={{
+          backgroundColor: '#ffffff',
+          padding: '24px',
+          borderRadius: '16px',
+          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.06)',
+          marginBottom: '32px',
+          border: '1px solid rgba(0, 0, 0, 0.05)',
+        }}
       >
-        <div className="row g-2">
-          <div className="col-md-6">
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Buscar personaje..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div className="col-md-4">
-            <select
-              className="form-select"
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-            >
-              <option value="all">Todos</option>
-              <option value="Alive">Alive</option>
-              <option value="Dead">Dead</option>
-              <option value="unknown">Unknown</option>
-            </select>
-          </div>
-
-          <div className="col-md-2 d-flex align-items-center">
-            <span className="text-muted">
-              Total visibles: {totalCharacters}
-            </span>
-          </div>
+        <FiltersPanel
+          search={search}
+          status={statusFilter}
+          onSearchChange={setSearch}
+          onStatusChange={(value) => setStatusFilter(value as CharacterStatus | 'all')}
+        />
+        <div
+          style={{
+            marginTop: '16px',
+            paddingTop: '16px',
+            borderTop: '1px solid #e2e8f0',
+            textAlign: 'right',
+          }}
+        >
+          <span
+            style={{
+              color: '#4a5568',
+              fontSize: '0.875rem',
+              fontWeight: 600,
+            }}
+          >
+            Total visibles: <span style={{ color: '#6366f1' }}>{totalCharacters}</span>
+          </span>
         </div>
       </div>
 
-      {/* Lista */}
-      <div className="row">
-        {filteredCharacters.map(character => (
-          <div key={character.id} className="col-md-3 mb-4">
-            <div className="card h-100 shadow-sm">
-              <img
-                src={character.image}
-                alt={character.name}
-                className="card-img-top"
-              />
-              <div className="card-body">
-                <h5 className="card-title">{character.name}</h5>
-                <p className="card-text">
-                  <span
-                    className={`badge ${
-                      character.status === 'Alive'
-                        ? 'bg-success'
-                        : character.status === 'Dead'
-                        ? 'bg-danger'
-                        : 'bg-secondary'
-                    }`}
-                  >
-                    {character.status}
-                  </span>
-                </p>
-                <p className="text-sm text-gray-500">
-                  Especie: {character.species}
-                </p>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {filteredCharacters.length === 0 && (
-        <div className="alert alert-info mt-4">
-          No se encontraron resultados.
+      {/* Lista de personajes */}
+      {filteredCharacters.length === 0 ? (
+        <div
+          style={{
+            padding: '32px',
+            backgroundColor: '#dbeafe',
+            border: '2px solid #93c5fd',
+            borderRadius: '16px',
+            color: '#1e40af',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+            textAlign: 'center',
+          }}
+        >
+          <p style={{ margin: 0, fontSize: '1.125rem', fontWeight: 500 }}>
+            No se encontraron resultados.
+          </p>
+        </div>
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gap: '32px',
+          }}
+        >
+          {filteredCharacters.map((character) => (
+            <CharacterCard key={character.id} character={character} />
+          ))}
         </div>
       )}
     </div>
